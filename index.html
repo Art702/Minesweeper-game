@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>扫雷小游戏</title>
+  <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: "Microsoft YaHei", sans-serif;
+      background: #f5f5f5;
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 20px;
+    }
+    #app {
+      background: #fff;
+      padding: 24px;
+      border-radius: 12px;
+      box-shadow: 0 2px 12px rgba(0,0,0,0.08);
+    }
+    h1 {
+      text-align: center;
+      font-size: 24px;
+      color: #333;
+      margin-bottom: 16px;
+    }
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .toolbar span { color: #666; font-size: 14px; }
+    .toolbar .flag-mode-btn {
+      padding: 8px 14px;
+      border-radius: 6px;
+      border: 1px solid #ddd;
+      background: #fff;
+      color: #666;
+      font-size: 14px;
+      cursor: pointer;
+      min-height: 36px;
+    }
+    .toolbar .flag-mode-btn.active {
+      background: #4a90d9;
+      color: #fff;
+      border-color: #4a90d9;
+    }
+    .toolbar select {
+      padding: 6px 12px;
+      border: 1px solid #ddd;
+      border-radius: 6px;
+      font-size: 14px;
+      cursor: pointer;
+    }
+    .toolbar button {
+      padding: 8px 20px;
+      border: none;
+      border-radius: 6px;
+      background: #4a90d9;
+      color: #fff;
+      font-size: 14px;
+      cursor: pointer;
+    }
+    .toolbar button:hover { background: #357abd; }
+    .board-wrap {
+      display: inline-block;
+      padding: 12px;
+      background: #e0e0e0;
+      border-radius: 8px;
+      margin: 0 auto;
+    }
+    .board {
+      display: grid;
+      gap: 2px;
+      background: #c0c0c0;
+      padding: 4px;
+      border-radius: 4px;
+    }
+    .cell {
+      width: var(--cell-size, 28px);
+      height: var(--cell-size, 28px);
+      min-width: var(--cell-size, 28px);
+      min-height: var(--cell-size, 28px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 14px;
+      font-weight: bold;
+      border: 2px solid;
+      border-color: #fff #808080 #808080 #fff;
+      cursor: pointer;
+      user-select: none;
+      background: #c0c0c0;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .cell.revealed {
+      border: 1px solid #999;
+      background: #e0e0e0;
+      cursor: default;
+    }
+    .cell.flagged { color: #c00; }
+    .cell.mine-boom { background: #c00; color: #fff; }
+    .cell.num-1 { color: #0000ff; }
+    .cell.num-2 { color: #008000; }
+    .cell.num-3 { color: #ff0000; }
+    .cell.num-4 { color: #000080; }
+    .cell.num-5 { color: #800000; }
+    .cell.num-6 { color: #008080; }
+    .cell.num-7 { color: #000; }
+    .cell.num-8 { color: #808080; }
+    .msg {
+      text-align: center;
+      margin-top: 12px;
+      font-size: 16px;
+      min-height: 24px;
+    }
+    .msg.win { color: #008000; }
+    .msg.lose { color: #c00; }
+    .rules {
+      background: #f8f9fa;
+      border: 1px solid #e9ecef;
+      border-radius: 8px;
+      padding: 12px 16px;
+      margin-bottom: 16px;
+      font-size: 13px;
+      color: #495057;
+      line-height: 1.6;
+    }
+    .rules h2 {
+      font-size: 14px;
+      color: #333;
+      margin-bottom: 8px;
+      font-weight: 600;
+    }
+    .rules ul {
+      margin: 0;
+      padding-left: 20px;
+    }
+    .rules li { margin-bottom: 4px; }
+  </style>
+</head>
+<body>
+  <div id="app" :style="{ '--cell-size': cellSize + 'px' }">
+    <h1>扫雷</h1>
+    <div class="rules">
+      <h2>游戏规则</h2>
+      <ul>
+        <li><strong>目标：</strong>翻开所有没有雷的格子，且不踩到雷即获胜。</li>
+        <li><strong>左键点击：</strong>翻开格子。若是雷则游戏结束；否则显示数字（表示该格周围 8 格内的雷数）或空白。</li>
+        <li><strong>右键点击：</strong>在格子上插旗或取消旗，用于标记你认为有雷的格子。</li>
+        <li><strong>数字含义：</strong>格子上的数字表示其周围 8 格中地雷的数量，据此推理哪些是雷、哪些可安全点击。</li>
+        <li><strong>双击数字格：</strong>当该格周围插旗数量已等于格内数字时，双击可自动翻开周围未标记的格子（若其中有雷则会踩雷失败）。</li>
+        <li><strong>手机/触屏：</strong>可点击「标记模式」后点格子插旗；<strong>长按</strong>格子也可插旗；在已翻开的数字格上<strong>快速点两次</strong>可翻开周围。</li>
+      </ul>
+    </div>
+    <div class="toolbar">
+      <span>难度：</span>
+      <select v-model="difficulty" @change="initGame" :disabled="started">
+        <option value="easy">简单 (9×9, 10 雷)</option>
+        <option value="medium">中等 (16×16, 40 雷)</option>
+        <option value="hard">困难 (16×30, 99 雷)</option>
+      </select>
+      <button type="button" class="flag-mode-btn" :class="{ active: flagMode }" @click="flagMode = !flagMode">
+        {{ flagMode ? '标记模式 ✓' : '标记模式' }}
+      </button>
+      <button @click="initGame">重新开始</button>
+    </div>
+    <div class="board-wrap">
+      <div class="board" :style="boardStyle">
+        <div
+          v-for="(row, i) in grid"
+          :key="i"
+          class="row"
+          style="display: contents;"
+        >
+          <div
+            v-for="(cell, j) in row"
+            :key="j"
+            class="cell"
+            :class="cellClass(cell)"
+            @click="onCellTap(cell, i, j)"
+            @dblclick.prevent="onDoubleClick(cell, i, j)"
+            @contextmenu.prevent="onRightClick(cell)"
+            @touchstart.passive="onTouchStart($event, cell, i, j)"
+            @touchend="onTouchEnd"
+          >
+            {{ cellText(cell) }}
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="msg" :class="{ win: status === 'win', lose: status === 'lose' }">
+      {{ statusText }}
+    </div>
+  </div>
+
+  <script>
+    const { createApp } = Vue;
+
+    createApp({
+      data() {
+        return {
+          difficulty: 'easy',
+          rows: 9,
+          cols: 9,
+          mineCount: 10,
+          grid: [],
+          status: 'playing', // playing | win | lose
+          started: false,
+          flagMode: false,
+          lastTapped: null,
+          longPressTimer: null,
+          longPressHandled: false,
+          touchStartRow: null,
+          touchStartCol: null,
+          cellSize: 28,
+        };
+      },
+      computed: {
+        boardStyle() {
+          return {
+            gridTemplateColumns: `repeat(${this.cols}, ${this.cellSize}px)`,
+            gridTemplateRows: `repeat(${this.rows}, ${this.cellSize}px)`,
+          };
+        },
+        statusText() {
+          if (this.status === 'win') return '恭喜，你赢了！';
+          if (this.status === 'lose') return '踩到雷了，游戏结束。';
+          return '';
+        },
+      },
+      methods: {
+        getConfig() {
+          const map = {
+            easy: { rows: 9, cols: 9, mines: 10 },
+            medium: { rows: 16, cols: 16, mines: 40 },
+            hard: { rows: 16, cols: 30, mines: 99 },
+          };
+          return map[this.difficulty] || map.easy;
+        },
+        initGame() {
+          const cfg = this.getConfig();
+          this.rows = cfg.rows;
+          this.cols = cfg.cols;
+          this.mineCount = cfg.mines;
+          this.status = 'playing';
+          this.started = false;
+          this.lastTapped = null;
+          this.longPressHandled = false;
+          this.grid = [];
+          for (let i = 0; i < this.rows; i++) {
+            this.grid[i] = [];
+            for (let j = 0; j < this.cols; j++) {
+              this.grid[i].push({
+                isMine: false,
+                revealed: false,
+                flagged: false,
+                adjacentMines: 0,
+              });
+            }
+          }
+        },
+        placeMines(excludeRow, excludeCol) {
+          let placed = 0;
+          while (placed < this.mineCount) {
+            const r = Math.floor(Math.random() * this.rows);
+            const c = Math.floor(Math.random() * this.cols);
+            if (this.grid[r][c].isMine) continue;
+            if (r === excludeRow && c === excludeCol) continue;
+            this.grid[r][c].isMine = true;
+            placed++;
+          }
+          this.updateAdjacentCounts();
+        },
+        updateAdjacentCounts() {
+          const dirs = [
+            [-1,-1],[-1,0],[-1,1],[0,-1],[0,1],[1,-1],[1,0],[1,1]
+          ];
+          for (let i = 0; i < this.rows; i++) {
+            for (let j = 0; j < this.cols; j++) {
+              if (this.grid[i][j].isMine) continue;
+              let count = 0;
+              for (const [di, dj] of dirs) {
+                const ni = i + di, nj = j + dj;
+                if (ni >= 0 && ni < this.rows && nj >= 0 && nj < this.cols && this.grid[ni][nj].isMine) count++;
+              }
+              this.grid[i][j].adjacentMines = count;
+            }
+          }
+        },
+        onCellTap(cell, row, col) {
+          if (this.status !== 'playing') return;
+          if (this.longPressHandled) {
+            this.longPressHandled = false;
+            return;
+          }
+          if (this.flagMode) {
+            this.onRightClick(cell);
+            return;
+          }
+          if (cell.revealed) {
+            if (cell.adjacentMines > 0 && this.lastTapped && this.lastTapped.row === row && this.lastTapped.col === col && (Date.now() - this.lastTapped.time) < 450) {
+              this.onDoubleClick(cell, row, col);
+              this.lastTapped = null;
+            } else {
+              this.lastTapped = { row, col, time: Date.now() };
+            }
+            return;
+          }
+          this.lastTapped = null;
+          this.onClick(cell, row, col);
+        },
+        onClick(cell, row, col) {
+          if (this.status !== 'playing' || cell.revealed || cell.flagged) return;
+          if (!this.started) {
+            this.started = true;
+            this.placeMines(row, col);
+          }
+          if (cell.isMine) {
+            cell.revealed = true;
+            this.status = 'lose';
+            this.revealAllMines();
+            return;
+          }
+          this.reveal(cell, row, col);
+          this.checkWin();
+        },
+        reveal(cell, row, col) {
+          if (cell.revealed || cell.flagged || cell.isMine) return;
+          cell.revealed = true;
+          if (cell.adjacentMines === 0) {
+            const dirs = [
+              [-1,-1],[-1,0],[-1,1],[0,-1],[0,1],[1,-1],[1,0],[1,1]
+            ];
+            for (const [di, dj] of dirs) {
+              const ni = row + di, nj = col + dj;
+              if (ni >= 0 && ni < this.rows && nj >= 0 && nj < this.cols) {
+                this.reveal(this.grid[ni][nj], ni, nj);
+              }
+            }
+          }
+        },
+        revealAllMines() {
+          for (let i = 0; i < this.rows; i++) {
+            for (let j = 0; j < this.cols; j++) {
+              if (this.grid[i][j].isMine) this.grid[i][j].revealed = true;
+            }
+          }
+        },
+        onDoubleClick(cell, row, col) {
+          if (this.status !== 'playing') return;
+          if (!cell.revealed || cell.isMine || cell.adjacentMines === 0) return;
+          const dirs = [
+            [-1,-1],[-1,0],[-1,1],[0,-1],[0,1],[1,-1],[1,0],[1,1]
+          ];
+          let flagCount = 0;
+          for (const [di, dj] of dirs) {
+            const ni = row + di, nj = col + dj;
+            if (ni >= 0 && ni < this.rows && nj >= 0 && nj < this.cols && this.grid[ni][nj].flagged) flagCount++;
+          }
+          if (flagCount !== cell.adjacentMines) return;
+          for (const [di, dj] of dirs) {
+            const ni = row + di, nj = col + dj;
+            if (ni >= 0 && ni < this.rows && nj >= 0 && nj < this.cols) {
+              const neighbor = this.grid[ni][nj];
+              if (!neighbor.revealed && !neighbor.flagged) this.revealCell(neighbor, ni, nj);
+            }
+          }
+          this.checkWin();
+        },
+        revealCell(cell, row, col) {
+          if (cell.revealed || cell.flagged) return;
+          if (cell.isMine) {
+            cell.revealed = true;
+            this.status = 'lose';
+            this.revealAllMines();
+            return;
+          }
+          this.reveal(cell, row, col);
+        },
+        onTouchStart(ev, cell, row, col) {
+          this.touchStartRow = row;
+          this.touchStartCol = col;
+          this.longPressTimer = setTimeout(() => {
+            this.longPressTimer = null;
+            if (this.status !== 'playing' || this.grid[row][col].revealed) return;
+            this.grid[row][col].flagged = !this.grid[row][col].flagged;
+            this.longPressHandled = true;
+          }, 500);
+        },
+        onTouchEnd() {
+          if (this.longPressTimer) {
+            clearTimeout(this.longPressTimer);
+            this.longPressTimer = null;
+          }
+        },
+        onRightClick(cell) {
+          if (this.status !== 'playing' || cell.revealed) return;
+          cell.flagged = !cell.flagged;
+        },
+        checkWin() {
+          let revealedCount = 0;
+          for (let i = 0; i < this.rows; i++) {
+            for (let j = 0; j < this.cols; j++) {
+              if (this.grid[i][j].revealed && !this.grid[i][j].isMine) revealedCount++;
+            }
+          }
+          const totalSafe = this.rows * this.cols - this.mineCount;
+          if (revealedCount === totalSafe) this.status = 'win';
+        },
+        cellClass(cell) {
+          const c = [];
+          if (cell.revealed) c.push('revealed');
+          if (cell.flagged) c.push('flagged');
+          if (cell.revealed && cell.isMine && this.status === 'lose') c.push('mine-boom');
+          if (cell.revealed && !cell.isMine && cell.adjacentMines > 0) c.push('num-' + cell.adjacentMines);
+          return c;
+        },
+        cellText(cell) {
+          if (cell.flagged) return '🚩';
+          if (!cell.revealed) return '';
+          if (cell.isMine) return '💣';
+          return cell.adjacentMines > 0 ? cell.adjacentMines : '';
+        },
+      },
+      mounted() {
+        if ('ontouchstart' in window) this.cellSize = 32;
+        this.initGame();
+      },
+    }).mount('#app');
+  </script>
+</body>
+</html>
